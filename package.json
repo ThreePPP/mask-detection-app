@@ -1,0 +1,19 @@
+{
+  "name": "mask-detection-app",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "if not exist out mkdir out && if not exist out\\model mkdir out\\model && copy index.html out\\index.html && copy android\\app\\src\\model\\*.* out\\model\\"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@capacitor/android": "^8.0.1",
+    "@capacitor/cli": "^8.0.1",
+    "@capacitor/core": "^8.0.1"
+  }
+}

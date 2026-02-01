@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mask Detection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            animation: fadeIn 1s ease-in;
+        }
+        
+        .subtitle {
+            font-size: 1.1em;
+            opacity: 0.9;
+            margin-bottom: 30px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.2);
+        }
+        
+        #webcam-container {
+            width: 90%;
+            max-width: 400px;
+            border-radius: 20px;
+            overflow: hidden;
+            margin-bottom: 25px;
+            border: 4px solid rgba(255,255,255,0.3);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s ease;
+        }
+        
+        #webcam-container:hover {
+            transform: scale(1.02);
+        }
+        
+        canvas {
+            width: 100% !important;
+            height: auto !important;
+            display: block;
+        }
+        
+        #label-container {
+            font-size: 1.8em;
+            font-weight: bold;
+            padding: 25px 40px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            transition: all 0.4s ease;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+        
+        .mask-style {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            animation: glowGreen 2s ease-in-out infinite;
+            box-shadow: 0 0 30px rgba(56, 239, 125, 0.6);
+        }
+        
+        .nomask-style {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+            animation: glowRed 2s ease-in-out infinite;
+            box-shadow: 0 0 30px rgba(235, 51, 73, 0.6);
+        }
+        
+        .icon {
+            font-size: 3em;
+            margin-bottom: 10px;
+            display: block;
+            animation: bounce 2s ease-in-out infinite;
+        }
+        
+        @keyframes glowGreen {
+            0%, 100% { box-shadow: 0 0 20px rgba(56, 239, 125, 0.6); }
+            50% { box-shadow: 0 0 40px rgba(56, 239, 125, 0.9); }
+        }
+        
+        @keyframes glowRed {
+            0%, 100% { box-shadow: 0 0 20px rgba(235, 51, 73, 0.6); }
+            50% { box-shadow: 0 0 40px rgba(235, 51, 73, 0.9); }
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        .loading {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>😷 Mask Detector</h1>
+    <div class="subtitle">AI Face Mask Detection</div>
+    
+    <div id="webcam-container"></div>
+    <div id="label-container" class="loading">Loading Model...</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script type="text/javascript">
+        // ---------------------------------------------------------
+        // ใส่ URL ของโมเดลที่คุณได้จาก Teachable Machine ตรงนี้ !!
+        const URL = "./model/"; 
+        // ---------------------------------------------------------
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        async function init() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            // โหลดโมเดล
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            // ตั้งค่ากล้อง (Flip = true คือกลับด้านเหมือนกระจก)
+            const flip = true; 
+            webcam = new tmImage.Webcam(300, 300, flip); 
+            await webcam.setup(); // ขออนุญาตใช้กล้อง
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // แสดงผลกล้องบนหน้าจอ
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+        }
+
+        async function loop() {
+            webcam.update(); // อัปเดตเฟรมภาพ
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            // สั่งให้โมเดลทำนาย
+            const prediction = await model.predict(webcam.canvas);
+            
+            // หา Class ที่มีความน่าจะเป็นสูงสุด
+            let highestProb = 0;
+            let bestClass = "";
+            
+            for (let i = 0; i < maxPredictions; i++) {
+                if (prediction[i].probability > highestProb) {
+                    highestProb = prediction[i].probability;
+                    bestClass = prediction[i].className;
+                }
+            }
+
+            // ** ต้องมั่นใจว่าชื่อ Class ใน Teachable Machine คุณตั้งว่า "Mask" และ "Nomask" หรือใกล้เคียง **
+            
+            const percentage = (highestProb * 100).toFixed(2) + "%";
+            
+            if (bestClass === "Mask") { // ถ้าโมเดลบอกว่าใส่หน้ากาก
+                labelContainer.innerHTML = '<span class="icon">😷</span><div>MASK DETECTED</div><div style="font-size: 0.8em; margin-top: 8px;">Confidence: ' + percentage + '</div>';
+                labelContainer.className = "mask-style";
+            } else if (bestClass === "Nomask") { // ถ้าโมเดลบอกว่าไม่ใส่
+                labelContainer.innerHTML = '<span class="icon">⚠️</span><div>NO MASK!</div><div style="font-size: 0.8em; margin-top: 8px;">Confidence: ' + percentage + '</div>';
+                labelContainer.className = "nomask-style";
+            } else {
+                // กรณีเผื่อชื่อ Class ไม่ตรง
+                labelContainer.innerHTML = '<div>' + bestClass + '</div><div style="font-size: 0.8em; margin-top: 8px;">' + percentage + '</div>';
+            }
+        }
+
+        // เริ่มทำงานเมื่อเปิดแอป
+        init();
+    </script>
+</body>
+</html>
